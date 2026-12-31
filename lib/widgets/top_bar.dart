@@ -20,16 +20,17 @@ class TopBar extends StatelessWidget {
         children: [
           IconButton(
             icon: const Icon(Icons.close, size: 22),
-            onPressed: onClose,
+            tooltip: 'Yopish', onPressed: onClose,
           ),
-          const Spacer(),
+          const Expanded(child: Text('MUSIQA', textAlign: TextAlign.center,
+              style: TextStyle(letterSpacing: 3, fontWeight: FontWeight.w700))),
           IconButton(
             icon: const Icon(Icons.smart_display_outlined, size: 22),
-            onPressed: onYoutube,
+            tooltip: 'YouTube', onPressed: onYoutube,
           ),
           IconButton(
             icon: const Icon(Icons.share, size: 20),
-            onPressed: onShare,
+            tooltip: 'Ulashish', onPressed: onShare,
           ),
         ],
       ),

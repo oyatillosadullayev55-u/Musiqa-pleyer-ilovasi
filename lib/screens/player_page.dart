@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:share_plus/share_plus.dart';
+import '../models/queue_policy.dart';
 import '../core/colors.dart';
 import '../models/repeat_mode.dart';
 import '../models/song.dart';
@@ -32,6 +32,9 @@ class _PlayerPageState extends State<PlayerPage>
 
   List<Song> _queue = [];
   int _index = -1;
+  int _request = 0;
+  bool _opening = false;
+  bool _failed = false;
 
   bool isPlaying = false;
   bool isShuffle = false;
@@ -73,27 +76,55 @@ class _PlayerPageState extends State<PlayerPage>
       } else {
         _rotation.stop();
       }
-      if (completed && state.playing) _onCompleted();
+      if (!_opening && completed && state.playing) _onCompleted();
     }));
 
-    // Telefondagi hamma musiqalarni topamiz
-    _library.load();
+    _subs.add(_player.errorStream.listen((_) {
+      if (mounted && !_opening) {
+        setState(() => _failed = true);
+        _snack('Audio ijrosida xato. Qayta urinib ko‘ring.');
+      }
+    }));
   }
 
   // ---------- Pleyer boshqaruvi ----------
 
   Future<void> _playSong(int index) async {
     if (index < 0 || index >= _queue.length) return;
+    final ticket = ++_request;
     setState(() {
+      _opening = true;
+      _failed = false;
       _index = index;
       position = 0;
       duration = 0;
     });
     try {
-      await _player.setFilePath(_queue[index].path);
-      unawaited(_player.play());
-    } catch (e) {
-      _snack("Faylni ochib bo'lmadi");
+      await _player.pause();
+      if (!mounted || ticket != _request) return;
+      await _player.setAudioSource(AudioSource.uri(Uri.parse(_queue[index].path)));
+      if (!mounted || ticket != _request) return;
+      setState(() => _opening = false);
+      unawaited(_play());
+    } catch (_) {
+      if (!mounted || ticket != _request) return;
+      setState(() {
+        _opening = false;
+        _failed = true;
+      });
+      _snack('Audio ochilmadi. Boshqa fayl tanlang.');
+    }
+  }
+
+  Future<void> _play() async {
+    final ticket = _request;
+    try {
+      await _player.play();
+    } catch (_) {
+      if (mounted && ticket == _request) {
+        setState(() => _failed = true);
+        _snack('Ijroni qayta boshlang');
+      }
     }
   }
 
@@ -102,7 +133,7 @@ class _PlayerPageState extends State<PlayerPage>
 
     if (repeatMode == RepeatMode.one) {
       _player.seek(Duration.zero);
-      unawaited(_player.play());
+      unawaited(_play());
       return;
     }
 
@@ -120,27 +151,24 @@ class _PlayerPageState extends State<PlayerPage>
       _openLibrary();
       return;
     }
+    if (_opening) return;
+    if (_failed) {
+      _playSong(_index);
+      return;
+    }
     if (_player.playing) {
       _player.pause();
     } else {
       if (_player.processingState == ProcessingState.completed) {
         _player.seek(Duration.zero);
       }
-      unawaited(_player.play());
+      unawaited(_play());
     }
   }
 
   void _next() {
     if (_queue.isEmpty) return;
-    int i;
-    if (isShuffle && _queue.length > 1) {
-      do {
-        i = _random.nextInt(_queue.length);
-      } while (i == _index);
-    } else {
-      i = (_index + 1) % _queue.length;
-    }
-    _playSong(i);
+    _playSong(nextIndex(_index, _queue.length, isShuffle, _random));
   }
 
   void _previous() {
@@ -174,6 +202,7 @@ class _PlayerPageState extends State<PlayerPage>
   // ---------- Kutubxona, ulashish, yopish ----------
 
   Future<void> _openLibrary({int tab = 0}) async {
+    if (tab == 0 && _library.songs.isEmpty) unawaited(_library.load());
     final song = await Navigator.push<Song>(
       context,
       MaterialPageRoute(
@@ -185,7 +214,7 @@ class _PlayerPageState extends State<PlayerPage>
         ),
       ),
     );
-    if (song == null) return;
+    if (!mounted || song == null) return;
 
     _queue = List.of(_library.songs);
     final i = _queue.indexWhere((s) => s.path == song.path);
@@ -198,9 +227,11 @@ class _PlayerPageState extends State<PlayerPage>
       _snack('Avval musiqa tanlang');
       return;
     }
-    await SharePlus.instance.share(
-      ShareParams(text: song.title, files: [XFile(song.path)]),
-    );
+    try {
+      await MusicLibrary.channel.invokeMethod<void>('share', song.path);
+    } on PlatformException {
+      _snack('Ulashib bo‘lmadi');
+    }
   }
 
   Future<void> _close() async {
@@ -223,7 +254,13 @@ class _PlayerPageState extends State<PlayerPage>
     if (minutes == null) return;
     _sleepTimer = Timer(Duration(minutes: minutes), () {
       _player.pause();
-      if (mounted) setState(() => _sleepMinutes = null);
+      if (mounted) {
+        _request++;
+        setState(() {
+          _opening = false;
+          _sleepMinutes = null;
+        });
+      }
     });
     _snack("Musiqa $minutes daqiqadan keyin to'xtaydi");
   }
@@ -343,6 +380,7 @@ class _PlayerPageState extends State<PlayerPage>
 
   @override
   void dispose() {
+    _request++;
     _sleepTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
@@ -360,16 +398,25 @@ class _PlayerPageState extends State<PlayerPage>
     return Scaffold(
       backgroundColor: kBg,
       body: SafeArea(
-        child: Column(
-          children: [
+        child: LayoutBuilder(builder: (context, bounds) {
+          final compact = bounds.maxHeight < 660;
+          return SingleChildScrollView(
+            child: Center(child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: 520, minHeight: bounds.maxHeight),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
             TopBar(
               onClose: _close,
               onYoutube: () => _openLibrary(tab: 1),
               onShare: _share,
             ),
-            const Spacer(flex: 2),
-            VinylDisc(turns: _rotation),
-            const Spacer(flex: 2),
+            const SizedBox(height: 12),
+            SizedBox.square(
+              dimension: compact ? 154 : 260,
+              child: FittedBox(child: RepaintBoundary(child: VinylDisc(turns: _rotation))),
+            ),
+            const SizedBox(height: 12),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
               child: Text(
@@ -384,15 +431,24 @@ class _PlayerPageState extends State<PlayerPage>
                 ),
               ),
             ),
-            if (song != null)
+            if (_opening)
+              const LinearProgressIndicator()
+            else if (song == null || _failed)
+              FilledButton.icon(
+                onPressed: () => _openLibrary(),
+                icon: const Icon(Icons.library_music_rounded),
+                label: const Text('Kutubxonani ochish'),
+              )
+            else
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  '${_index + 1} / ${_queue.length}',
+                  '${song.folder}  ·  ${_index + 1} / ${_queue.length}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 12, color: Colors.white54),
                 ),
               ),
-            const Spacer(flex: 2),
+            const SizedBox(height: 12),
             ToolsRow(
               sleepActive: _sleepMinutes != null,
               speedActive: speed != 1.0,
@@ -420,7 +476,10 @@ class _PlayerPageState extends State<PlayerPage>
             ),
           ],
         ),
-      ),
+      )),
+    );
+    }),
+    ),
     );
   }
 }

@@ -10,7 +10,13 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(),
+      title: 'Musiqa',
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF8EEBD0), brightness: Brightness.dark,
+        ),
+        useMaterial3: true,
+      ),
       home: const PlayerPage(),
     );
   }

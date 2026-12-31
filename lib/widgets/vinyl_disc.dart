@@ -28,9 +28,9 @@ class VinylDisc extends StatelessWidget {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Color(0xFF7C4DFF),
-                    Color(0xFF00B0FF),
-                    Color(0xFFE040FB),
+                    Color(0xFF58E8CE),
+                    Color(0xFF368CA4),
+                    Color(0xFF7757D4),
                   ],
                 ),
               ),

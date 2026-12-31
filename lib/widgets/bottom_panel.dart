@@ -42,7 +42,7 @@ class BottomPanel extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 24),
       decoration: const BoxDecoration(
         color: kPanel,
         borderRadius: BorderRadius.vertical(top: Radius.circular(36)),
@@ -62,7 +62,7 @@ class BottomPanel extends StatelessWidget {
               value: position.clamp(0, max).toDouble(),
               min: 0,
               max: max,
-              onChanged: onSeek,
+              onChanged: duration > 0 ? onSeek : null,
             ),
           ),
           Padding(
@@ -90,16 +90,18 @@ class BottomPanel extends StatelessWidget {
                 onPressed: onRepeat,
               ),
               IconButton(
-                icon: const Icon(Icons.arrow_back, size: 24),
+                icon: const Icon(Icons.skip_previous_rounded, size: 24),
                 onPressed: onPrevious,
               ),
-              GestureDetector(
-                onTap: onTogglePlay,
-                child: Container(
+              IconButton(
+                tooltip: isPlaying ? 'Pauza' : 'Ijro',
+                onPressed: onTogglePlay,
+                padding: EdgeInsets.zero,
+                icon: Container(
                   width: 60,
                   height: 60,
                   decoration: const BoxDecoration(
-                    color: Colors.white,
+                    color: kRed,
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -110,7 +112,7 @@ class BottomPanel extends StatelessWidget {
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.arrow_forward, size: 24),
+                icon: const Icon(Icons.skip_next_rounded, size: 24),
                 onPressed: onNext,
               ),
               IconButton(

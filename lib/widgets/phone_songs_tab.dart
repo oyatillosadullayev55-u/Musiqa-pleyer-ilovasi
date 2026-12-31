@@ -18,7 +18,7 @@ class _PhoneSongsTabState extends State<PhoneSongsTab> {
 
   Widget _message(String text, List<Widget> actions) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -56,8 +56,8 @@ class _PhoneSongsTabState extends State<PhoneSongsTab> {
           ]);
         }
 
-        if (lib.songs.isEmpty) {
-          return _message('Telefonda musiqa topilmadi', [
+        if (lib.failed || lib.songs.isEmpty) {
+          return _message(lib.failed ? 'Kutubxonani ochib bo‘lmadi' : 'Telefon musiqalarini ochish yoki ro‘yxatni yangilash', [
             FilledButton(
               onPressed: lib.load,
               child: const Text('Qayta qidirish'),
@@ -65,10 +65,10 @@ class _PhoneSongsTabState extends State<PhoneSongsTab> {
           ]);
         }
 
-        final q = _query.toLowerCase();
+        final q = _query.trim().toLowerCase();
         final list = q.isEmpty
             ? lib.songs
-            : lib.songs.where((s) => s.title.toLowerCase().contains(q)).toList();
+            : lib.songs.where((s) => '${s.title} ${s.folder}'.toLowerCase().contains(q)).toList();
 
         return Column(
           children: [
@@ -110,7 +110,9 @@ class _PhoneSongsTabState extends State<PhoneSongsTab> {
               ),
             ),
             Expanded(
-              child: ListView.builder(
+              child: list.isEmpty
+                  ? const Center(child: Text('Mos musiqa topilmadi'))
+                  : ListView.builder(
                 itemCount: list.length,
                 itemBuilder: (context, i) {
                   final song = list[i];

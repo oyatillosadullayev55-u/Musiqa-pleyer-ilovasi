@@ -1,30 +1,36 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'dart:math';
+import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:music_player/main.dart';
+import 'package:music_player/models/queue_policy.dart';
+import 'package:music_player/models/repeat_mode.dart';
+import 'package:music_player/widgets/bottom_panel.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('queue handles empty, single, wrap and shuffle without repeats', () {
+    final rng = Random(12);
+    expect(nextIndex(-1, 0, true, rng), -1);
+    expect(nextIndex(0, 1, true, rng), 0);
+    expect(nextIndex(3, 4, false, rng), 0);
+    for (var i = 0; i < 200; i++) {
+      final index = nextIndex(i % 5, 5, true, rng);
+      expect(index, inInclusiveRange(0, 4));
+      expect(index, isNot(i % 5));
+    }
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('empty player disables seeking but can open the library', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(
+      width: 320,
+      child: BottomPanel(
+        position: 0, duration: 0, isPlaying: false,
+        repeatMode: RepeatMode.off, isShuffle: false, onSeek: (_) {},
+        onTogglePlay: () => taps++, onRepeat: () {}, onShuffle: () {},
+        onPrevious: () {}, onNext: () {},
+      ),
+    ))));
+    expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
+    await tester.tap(find.byTooltip('Ijro'));
+    expect(taps, 1);
   });
 }
